@@ -690,6 +690,10 @@ textarea{resize:vertical;line-height:1.4}
 .cc-list{list-style:none;margin:10px 0;padding:0;display:grid;gap:6px;font-size:13px}.cc-list li{display:flex;justify-content:space-between;gap:10px}.cc-list span{color:var(--muted)}.cc-list b{text-align:right;overflow-wrap:anywhere}.cc-err b{color:#e8873a}
 .whenrow{display:grid;grid-template-columns:1.35fr 1.2fr .7fr;gap:6px}.whenrow .field{margin:0}.whenrow input{min-width:0;width:100%}
 input[type="date"],input[type="time"]{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm);min-height:44px;padding:8px 10px;color:inherit;font:inherit}
+.weighcard{display:grid;gap:8px;border:1px solid color-mix(in srgb,var(--accent) 40%,transparent)}.weighcard p{margin:0}
+.wc-h{display:flex;justify-content:space-between;align-items:center;gap:8px}.wc-h b{display:flex;align-items:center;gap:6px}
+.weeklist{list-style:none;margin:0;padding:0;display:grid}.weeklist li{display:flex;align-items:center;gap:10px;padding:8px 0}.weeklist li+li{border-top:1px solid var(--line)}.weeklist .minw{flex:1;display:flex;flex-direction:column;min-width:0}
+.wk-d{min-width:58px;text-align:right;font-weight:800;font-size:13px}.wk-d.up{color:var(--good)}.wk-d.down{color:#e8873a}
 /* compact top-of-workout cards */
 .cbcard .cboff{align-self:flex-start;padding:0;min-height:30px}
 .checkin{padding-block:10px}
@@ -2873,6 +2877,7 @@ function coachPlan(exId,note,check,unit){
     if(st3 && !(out.w>lastT.W)){ out.msg=`No progress in ${st3} sessions on this one. `+out.msg; out.kind='stall'; }
     if(feel==='rundown' && out.kind==='up'){ if(tiredFine){ out.msg+=' You said run down, but you usually still perform on those days, so the plan stays.'; } else { out.w=lastT.W; out.r=minR; out.msg='Feeling run down: match last time, no increase today.'; out.kind='hold'; } }
     if(learned) out.msg+=learned;
+    { const WC=weighCoach(); if(WC&&WC.hold&&out.kind==='up'&&out.w>lastT.W){ out.w=lastT.W; out.r=Math.min(hi,minR+1); out.msg=`Holding ${fw(lastT.W)} ${unit} this week: you're losing weight fast, so keep the strength you have. Aim for ${out.r} reps.`; out.kind='hold'; } }
   }
   if(knees==='achy' && kneeEx && out.w!=null){
     const step=weightStep(ex,unit,out.w); out.w=roundTo(out.w*0.85,step); out.msg='Knees achy: about 15% lighter, slow lowering, only pain-free depth. Swap if it still hurts.'; out.kind='knee';
@@ -4134,7 +4139,7 @@ home(){
   const days=[0,1,2,3,4,5,6].map(i=>{ const d=wk+i*DAY; const has=thisWeek.some(w=>startOfDay(w.start)===d); const today=startOfDay(Date.now())===d; return `<span class="wkday ${has?'on':''} ${today?'today':''}"><b>${'MTWTFSS'[i]}</b></span>`; }).join('');
   const goal=st.settings.goal||4, streak=weekStreak();
   const nx=upNext();
-  let body=`<section class="gut stack">${heroCard(nx)}
+  let body=`<section class="gut stack">${weighCard('home')}${heroCard(nx)}
    <div class="weekcard">
      <div class="wk-top"><div><div class="eyebrow">This week</div><div class="wk-count"><span class="num">${thisWeek.length}</span><span class="of">/ ${goal} workouts</span></div></div>
      <div class="streak ${streak?'hot':''}">${ic('flame')}<div><b class="num">${streak}</b><span>week streak</span></div></div></div>
@@ -4522,6 +4527,7 @@ function loggerPage(obj,mode){
       ? `<div class="card cbcard"><b>Comeback mode is off</b><p class="muted small">Back to normal targets. Tap to ease in again.</p><button class="btn sm" data-a="comebackToggle">Turn comeback mode on</button></div>`
       : `<div class="card cbcard"><b>${ic('spark','sm')} Comeback mode · session ${c.stage+1} of ${cbSessions()}</b><p class="small">${c.stage===0?`${c.gapDays} days off: weights start at ${Math.round(cbStartFactor(c.gapDays)*100)}% with one fewer set.`:`Lifts climb from your ratings: Easy +10%, Medium +5%, Hard holds.`} Rate each set as you go.</p><button class="btn ghost sm cboff" data-a="comebackToggle">I'm ready, turn it off</button></div>`;
   }
+  if(mode==='active'&&weighDue()&&weighOnFor(planKeyFor(st.routines[obj.routineId]))) top+=weighCard('act');
   if(mode==='active') top+=`<div class="goalbar"><span>${ic(GOALS[obj.goal||goalKey()].icon,'sm')} Goal: <b>${esc(GOALS[obj.goal||goalKey()].label)}</b></span><button class="btn sm coachbtn" data-a="openCoach">${ic('chat','sm')} Talk to coach</button></div>`;
   if(mode==='active'&&obj.deload){ top+=`<div class="card cbcard dlcard"><b>${ic('history','sm')} Deload week</b><p class="small">${esc(obj.deload.why)}</p><button class="btn ghost sm cboff" data-a="deloadSkip">Skip the deload, go full</button></div>`; }
   if(mode==='active'&&obj.routineId){
@@ -4859,7 +4865,7 @@ function buildFromRoutine(from){
   const G=GOALS[goalKey()]; a.goal=goalKey();
   if(G.restC!==1||G.restA!==1) for(const e of a.exercises){ const X=getEx(e.exId); const base=e.rest==null?st.settings.rest:e.rest; if(!base) continue; const f=COMPOUND_PATTERNS.has(X.pattern)?G.restC:G.restA; e.rest=Math.min(240,Math.max(30,Math.round(base*f/15)*15)); }
   if(['lean','define','endurance'].includes(a.goal)&&!a.exercises.some(e=>getEx(e.exId).type==='cardio'||getEx(e.exId).equipment==='Cardio Machine')&&getEx('incline_walk')){
-    const min= a.goal==='endurance'?15 : a.goal==='lean'?12 : 10;
+    const WC=weighCoach(); const min=(a.goal==='endurance'?15 : a.goal==='lean'?12 : 10)+(WC?WC.fin:0);
     a.exercises.push({exId:'incline_walk',rest:0,note:'',cue:'',tempSwap:true,goalAdd:true,bonus:true,swapNote:`Finisher for your ${G.label.toLowerCase()} goal. Skipping it won't cost points.`,sets:[{type:'n',w:'',r:'',t:'',d:'',done:false,pw:'',pr:'',pt:min*60,pd:''}]});
   }
   a.feel='normal'; a.knees='good'; applyCoach(a); return a;
@@ -5186,13 +5192,14 @@ const A={
     const r=st.routines[d.id]; if(!r) return;
     menu(r.name,[
       {label:'Edit routine',icon:'edit',fn:()=>push({name:'redit',obj:convertObjUnit(clone(r),st.settings.unit)})},
+      {label:`Weekly weigh-in: ${weighOnFor(planKeyFor(r))?'On':'Off'}${r.folder?` (${r.folder})`:''}`,icon:'history',fn:()=>toggleWeigh(planKeyFor(r),r.folder||r.name)},
       {label:'Share with friends',icon:'share',fn:()=>Social.share('routine',r.id)},
       ...(r.folder?[{label:`Share whole "${r.folder}" folder`,icon:'folder',fn:()=>Social.share('folder',r.folder)}]:[]),
       {label:'Duplicate',icon:'copy',fn:()=>{ const c={...clone(r),id:uid(),name:r.name+' (copy)',updated:Date.now()}; Store.put('routines',c.id,c); render(); toast('Duplicated'); }},
       {label:'Delete routine',icon:'trash',danger:true,fn:()=>confirmSheet('Delete this routine?',`"${r.name}" will be removed. Past workouts stay in your history.`,'Delete',()=>{ Store.del('routines',r.id); ui.stack=ui.stack.filter(x=>!(x.name==='rview'&&x.id===r.id)); render(); })}
     ]);
   },
-  folderMenu:(d)=>menu(d.v,[{label:'Share folder with friends',icon:'share',fn:()=>Social.share('folder',d.v)}]),
+  folderMenu:(d)=>menu(d.v,[{label:`Weekly weigh-in: ${weighOnFor('f:'+d.v)?'On':'Off'}`,icon:'history',fn:()=>toggleWeigh('f:'+d.v,d.v)},{label:'Share folder with friends',icon:'share',fn:()=>Social.share('folder',d.v)}]),
   toggleFolder:(d)=>{ const o=ui.folderOpen||(ui.folderOpen={}); o[d.v]=o[d.v]===false; render(); },
   openR:(d)=>push({name:'rview',id:d.id,tpl:!!d.tpl}),
   rMetric:(d)=>{ cur().metric=d.v; const m=$('#main'),y=m.scrollTop; render(); $('#main').scrollTop=y; },
@@ -5551,6 +5558,7 @@ function onField(ev,commit){
     case 'nutNum': fuel().nut[el.dataset.k]= v===''? '' : num(v); if(commit) Store.saveBody(); refreshNutTargets(); return;
     case 'nutHt': { const N=fuel().nut; const box=el.closest('.ht'); const ft=num(box.querySelector('[data-k=ft]').value)||0, inch=num(box.querySelector('[data-k=in]').value)||0; N.heightIn=(ft*12+inch)||''; if(commit) Store.saveBody(); refreshNutTargets(); } return;
     case 'nutW': { const w=num(v); if(w&&commit){ const t=Date.now(); const today=startOfDay(t); st.body.entries=(st.body.entries||[]).filter(e=>startOfDay(e.t)!==today); st.body.entries.push({t,w,u:st.settings.unit}); st.settings.bodyW=w; Store.saveSettings(); Store.saveBody(); refreshNutTargets(); } } return;
+    case 'weighPlanChk': { const r=upNext()&&upNext().r; const k=planKeyFor(r); if(k&&!!v!==weighOnFor(k)) toggleWeigh(k,r.folder||r.name); } return;
     case 'gymEq': { const m=new Set(missingGear()); const q=el.dataset.v; v? m.delete(q) : m.add(q); st.settings.noEquip=EQUIP.filter(x=>m.has(x)); Store.saveSettings(); render(); return; }
     case 'rname': p.obj.name=v; return; case 'rfolder': p.obj.folder=v.trim(); return; case 'rnotes': p.obj.notes=v; return;
     case 'edate': case 'etime': { if(!commit&&el.type!=='date'&&el.type!=='time') return; const o=p.obj; const dur=(o.end||o.start)-o.start; const d=new Date(o.start);
@@ -6074,6 +6082,7 @@ PAGES.coach=function(){
   return {hdr:hdr('Coach',{left:backBtn}),body:`<section class="gut stack coachpg">
     <div class="card goalpick"><div class="muted small">Training goal</div><div class="goalgrid">${Object.entries(GOALS).map(([k,g])=>`<button class="goalopt ${goalKey()===k?'on':''}" data-a="setGoal" data-v="${k}">${ic(g.icon,'sm')}<span>${g.label}</span></button>`).join('')}</div><p class="small muted">${esc(GOALS[goalKey()].blurb)}</p>
       <div class="muted small" style="margin-top:8px">Also focus on</div><div class="chips focuschips">${Object.entries(FOCUS).map(([k,f])=>`<button class="chip ${planFocus().includes(k)?'on':''}" data-a="focusToggle" data-v="${k}">${ic(f.icon,'xs')} ${f.label}</button>`).join('')}</div>
+      <label class="toggle"><input type="checkbox" data-f="weighPlanChk" ${weighOnFor(planKeyFor(upNext()&&upNext().r))?'checked':''}><span>Weekly weigh-in (${WDAYS[weighDay()]}days) for ${esc((upNext()&&upNext().r&&(upNext().r.folder||upNext().r.name))||'my plan')}. The coach adjusts to it.</span></label>
       <div class="row2"><button class="btn sm" data-a="planReview">${ic('spark','sm')} Rebuild my routines</button>${st.settings.planBackup?`<button class="btn sm ghost" data-a="planUndo">${ic('history','sm')} Undo last rebuild</button>`:''}</div></div>
     <div class="chatlog" id="chatlog">${log.map(m=>`<div class="msg ${m.who==='me'?'me':'c'}">${m.who==='me'?esc(m.html):m.html}</div>`).join('')}</div>
     <div class="chips coachchips">${chips.map(([v,l])=>`<button class="chip" data-a="coachChip" data-v="${esc(v)}">${esc(l)}</button>`).join('')}</div>
@@ -6299,7 +6308,7 @@ function fuelTargets(t){
   const life={low:1.25,mid:1.4,high:1.6}[N.life||'mid'];
   const dayW=workoutsSorted().filter(w=>dayKey(w.start)===dayKey(t||Date.now())); const train=dayW.reduce((a,w)=>{ const c=calorieEstimate(w); return a+(c? c.kcal*0.8 : 0); },0); // ~80% is on top of resting burn
   const tdee=bmr*life+train; const g=goalKey(); const rate=N.rate==null?1:+N.rate;
-  let adj= ['lean','define'].includes(g)? -500*rate : g==='muscle'? 250 : 0;
+  let adj= ['lean','define'].includes(g)? -500*rate : g==='muscle'? 250 : 0; const WC=weighCoach(); if(WC) adj+=WC.kcal;
   const floor= Math.max(N.sex==='f'?1200:1500, bmr*1.05); let kcal=Math.max(floor,tdee+adj); const capped=kcal===floor&&tdee+adj<floor;
   const pPerKg= ['lean','define'].includes(g)? 2.0 : g==='muscle'||g==='strength'? 1.8 : 1.6; const protein=Math.round(Math.min(kg*pPerKg,250));
   return {kcal:Math.round(kcal/10)*10,protein,bmr:Math.round(bmr),tdee:Math.round(tdee),train:Math.round(train),adj:Math.round(adj),capped,kg,lb};
@@ -6326,11 +6335,66 @@ function weightChart(en){
     <text x="${PL}" y="${H-5}" class="pg-ax">${md(t0)}</text><text x="${W-PR}" y="${H-5}" class="pg-ax" text-anchor="end">${md(t1)}</text></svg>
     <p class="muted small legendline"><span class="lg-dot"></span> daily weigh-in <span class="lg-line"></span> 7-day average</p>`;
 }
+/* ---------- Weekly weigh-in (default Monday): one honest number a week, compared week to week ---------- */
+const WDAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+function weighDay(){ const d=st.settings.weighDay; return d==null? 1 : +d; }
+function lastWeighDayStart(t){ const d=new Date(startOfDay(t||Date.now())); while(d.getDay()!==weighDay()) d.setDate(d.getDate()-1); return d.getTime(); }
+function weighEntries(){ return ((st.body&&st.body.entries)||[]).filter(e=>e&&e.w).map(e=>({t:e.t,lb:toLb(e.w,e.u||'lb')})).sort((a,b)=>a.t-b.t); }
+/* one value per week: the weigh-day entry, else the first entry of that week */
+function weeklyWeighIns(){
+  const out={}; for(const e of weighEntries()){ const k=lastWeighDayStart(e.t); const onDay=startOfDay(e.t)===k; const cur=out[k]; if(!cur||(onDay&&!cur.onDay)||(onDay===cur.onDay&&e.t<cur.t)) out[k]={...e,wk:k,onDay}; }
+  return Object.values(out).sort((a,b)=>a.wk-b.wk);
+}
+function weighStreak(){ const W=weeklyWeighIns(); let n=0, k=lastWeighDayStart(); const has=new Set(W.map(x=>x.wk)); if(!has.has(k)) k-=7*DAY; while(has.has(k)){ n++; k-=7*DAY; } return n; }
+function planKeyFor(r){ return r? (r.folder? 'f:'+r.folder : 'r:'+r.id) : null; }
+function weighOnFor(key){ return !!(key&&(st.settings.weighPlans||{})[key]); }
+function weighActiveKey(){ const a=st.active; const r= a&&a.routineId? st.routines[a.routineId] : (typeof upNext==='function'&&upNext()? upNext().r : null); const k=planKeyFor(r); if(weighOnFor(k)) return k;
+  const any=Object.keys(st.settings.weighPlans||{}).find(x=>st.settings.weighPlans[x]); return any||null; }
+function weighEnabled(){ return Object.values(st.settings.weighPlans||{}).some(Boolean); }
+function weighDue(){ if(!weighEnabled()) return false; const k=lastWeighDayStart(); return !weighEntries().some(e=>e.t>=k); }
+function toggleWeigh(key,label){ const m=st.settings.weighPlans||(st.settings.weighPlans={}); m[key]=!m[key]; Store.saveSettings(); toast(m[key]?`Weekly weigh-in on for ${label} (${WDAYS[weighDay()]}days)`:`Weekly weigh-in off for ${label}`); render(); }
+/* Coach reads the weekly trend and adjusts calories, finishers and how hard it pushes */
+function weighCoach(){
+  if(!weighEnabled()) return null; const W=weeklyWeighIns(); if(W.length<2) return null;
+  const last=W[W.length-1], base=W[Math.max(0,W.length-4)]; const weeks=Math.max(1,(last.wk-base.wk)/(7*DAY)); const rate=(last.lb-base.lb)/weeks; const pct=rate/last.lb*100;
+  const g=goalKey(); const cut=['lean','define'].includes(g); const target= cut? -(+((fuel().nut||{}).rate)||1) : g==='muscle'? 0.4 : 0;
+  let status='onpace', msg='', kcal=0, fin=0, hold=false;
+  if(cut){
+    if(pct<-1.1){ status='fast'; kcal=200; hold=true; msg=`Losing ${Math.abs(rate).toFixed(1)} lb/week. That's faster than 1% of body weight, which risks strength. The coach holds weights steady instead of adding, and your calorie target goes up 200.`; }
+    else if(rate>-0.25&&W.length>=3){ status='stall'; kcal=-150; fin=5; msg=`Weight has been flat for ${Math.round(weeks)} weeks. The coach trimmed 150 kcal from your target and added 5 minutes to your walk finisher.`; }
+    else msg=`Down ${Math.abs(rate).toFixed(1)} lb/week. Right on pace, keep going.`;
+  } else if(g==='muscle'){
+    if(rate<0.1&&W.length>=3){ status='stall'; kcal=150; msg=`Weight is flat while building muscle. The coach added 150 kcal to help you grow.`; }
+    else if(rate>1){ status='fast'; kcal=-150; msg=`Gaining ${rate.toFixed(1)} lb/week, a bit fast (more fat than muscle). Calorie target trimmed 150.`; }
+    else msg=`Up ${rate.toFixed(1)} lb/week: a good pace for adding muscle.`;
+  } else msg=`${rate<=0?'Down':'Up'} ${Math.abs(rate).toFixed(1)} lb/week.`;
+  return {rate,pct,status,msg,kcal,fin,hold,weeks:Math.round(weeks)};
+}
+function weighCard(where){
+  if(!weighDue()){ const C=weighCoach(); if(where==='home'&&C&&C.status!=='onpace'&&startOfDay(Date.now())-lastWeighDayStart()<3*DAY) return `<div class="card weighcard"><b>${ic('spark','sm')} Coach saw your weigh-in</b><p class="small">${esc(C.msg)}</p></div>`; return ''; } const u=st.settings.unit; const cv=lb=>u==='kg'?lb*0.4536:lb; const W=weeklyWeighIns(); const last=W[W.length-1]; const today=new Date().getDay()===weighDay();
+  return `<div class="card weighcard"><div class="wc-h"><b>${ic('history','sm')} ${today?`It's ${WDAYS[weighDay()]}day: weigh-in time`:`Weekly weigh-in (missed ${WDAYS[weighDay()]})`}</b>${weighStreak()?`<span class="bpill acc">${weighStreak()} wk streak</span>`:''}</div>
+    <p class="muted small">Step on the scale first thing: after the bathroom, before food or water.${last?` Last week: <b>${fw(Math.round(cv(last.lb)*10)/10)} ${u}</b>.`:''}</p>
+    <div class="kcal-bw"><input id="weighin_${where}" type="number" inputmode="decimal" step="0.1" placeholder="Weight (${u})"><button class="btn primary sm" data-a="weighSave" data-w="${where}">Save</button></div></div>`;
+}
+function weeklySection(){
+  const u=st.settings.unit; const cv=lb=>u==='kg'?lb*0.4536:lb; const W=weeklyWeighIns().slice(-12); const first=weeklyWeighIns()[0];
+  const md=t=>new Date(t).toLocaleDateString(undefined,{month:'short',day:'numeric'});
+  return `<div class="card stack"><div class="wc-h"><b>${ic('cal','sm')} Weekly weigh-ins</b>${weighStreak()?`<span class="bpill acc">${weighStreak()} week streak</span>`:''}</div>
+    <div class="field"><label>Weigh-in day</label><div class="chips">${WDAYS.map((d,i)=>`<button class="chip ${weighDay()===i?'on':''}" data-a="weighDaySet" data-v="${i}">${d}</button>`).join('')}</div></div>
+    ${W.length?`<ul class="weeklist">${W.slice().reverse().map((x,i,arr)=>{ const prev=arr[i+1]; const d=prev? cv(x.lb)-cv(prev.lb) : null;
+      return `<li><span class="minw"><b>Week of ${md(x.wk)}</b><span class="muted small">${new Date(x.t).toLocaleDateString(undefined,{weekday:'short'})}${x.onDay?'':' (not on weigh-in day)'}</span></span><b>${fw(Math.round(cv(x.lb)*10)/10)} ${u}</b>${d==null?'<span class="wk-d"></span>':`<span class="wk-d ${d<=0?'up':'down'}">${d<=0?'▼':'▲'} ${fw(Math.abs(Math.round(d*10)/10))}</span>`}</li>`; }).join('')}</ul>
+      ${first&&W.length>1?`<p class="small">Since ${md(first.wk)}: <b>${(()=>{ const d=cv(W[W.length-1].lb)-cv(first.lb); return `${d<=0?'▼':'▲'} ${fw(Math.abs(Math.round(d*10)/10))} ${u}`; })()}</b> over ${Math.round((W[W.length-1].wk-first.wk)/(7*DAY))} weeks.</p>`:''}`
+      :'<p class="muted small">Your weekly numbers show up here.</p>'}
+    ${(()=>{ const C=weighCoach(); return C?`<p class="small">${ic('spark','xs')} <b>Coach:</b> ${esc(C.msg)}</p>`:''; })()}
+    <div class="field"><label>Weekly weigh-in is on for</label><div class="chips">${[...new Set(routinesSorted().map(r=>planKeyFor(r)))].map(k=>`<button class="chip ${weighOnFor(k)?'on':''}" data-a="weighToggle" data-k="${esc(k)}">${esc(k.startsWith('f:')?k.slice(2):(st.routines[k.slice(2)]||{}).name||'Routine')}</button>`).join('')}</div></div>
+    <button class="btn sm ghost" data-a="weighCal">${ic('cal','sm')} Add a weekly reminder to my calendar</button></div>`;
+}
 TABS.fuel=function(){
   const F=fuel(); const k=dayKey(Date.now()); const T=fuelTargets(); const tot=dayTotals(k); const u=st.settings.unit; const view=ui.fuelView||'today';
   const seg=`<div class="seg sm fuelseg">${[['today','Today'],['recipes','Recipes'],['weight','Weight']].map(([v,l])=>`<button class="${view===v?'on':''}" data-a="fuelView" data-v="${v}">${l}</button>`).join('')}</div>`;
   let body='';
   if(view==='today'){
+    body+=weighCard('fuel');
     if(!T) body+=`<div class="card nudge"><b>${ic('flame','sm')} Set up your targets</b><p class="muted small">Age, height and weight give you a daily calorie and protein target matched to your goal (${esc(GOALS[goalKey()].label)}) and your training.</p><button class="btn primary sm" data-a="fuelSetup">Set up (1 min)</button></div>`;
     else { const left=T.kcal-tot.kcal, pl=T.protein-tot.p;
       body+=`<div class="card fuelsum"><div class="fs-row"><div><span class="fs-big">${Math.round(Math.abs(left))}</span><span class="muted small">${left>=0?'kcal left':'kcal over'}</span></div><div class="fs-side muted small">${Math.round(tot.kcal)} eaten<br>of ${T.kcal} target</div></div>${bar(tot.kcal,T.kcal,left<0?'over':'')}
@@ -6361,13 +6425,15 @@ TABS.fuel=function(){
     body+=`<p class="muted small">Numbers are per serving and approximate. Brands vary.</p>`;
   }
   if(view==='weight'){
+    body+=weighCard('wt');
     const tr=weightTrend(); const N=F.nut; const last=tr.en[tr.en.length-1];
     body+=`<div class="card stack"><b>${ic('history','sm')} Weigh in</b><div class="kcal-bw"><input id="wtin" type="number" inputmode="decimal" placeholder="Today's weight (${u})" value=""><button class="btn primary sm" data-a="fuelWeigh">Save</button></div><p class="muted small">Same time each morning, after the bathroom, before food. The 7-day average is what matters; daily numbers bounce 1–3 lb with water and salt.</p></div>`;
     if(tr.en.length){ const cv=lb=>u==='kg'?lb*0.4536:lb;
       body+=`<div class="card stack"><div class="pg-hero"><span class="pg-num">${fw(Math.round(cv(tr.avgNow||last.lb)*10)/10)} ${u}</span><span class="muted small">7-day average</span>${tr.rate!=null?`<span class="pg-delta ${tr.rate<=0?'up':'down'}">${tr.rate<=0?'▼':'▲'} ${fw(Math.abs(Math.round(cv(tr.rate)*10)/10))} ${u}/week</span>`:''}</div>${weightChart(tr.en)}
       ${N.goalW?`<p class="small">${(()=>{ const gl=+N.goalW*(u==='kg'?1/0.4536:1); const rem=(tr.avgNow||last.lb)-gl; if(rem<=0) return `${ic('trophy','xs')} Goal weight reached!`; if(tr.rate!=null&&tr.rate<-0.1){ const wk=rem/Math.abs(tr.rate); return `${fw(Math.round(cv(rem)*10)/10)} ${u} to your goal of ${fw(+N.goalW)} ${u}. At this pace: about <b>${new Date(Date.now()+wk*7*DAY).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})}</b>.`; } return `${fw(Math.round(cv(rem)*10)/10)} ${u} to your goal of ${fw(+N.goalW)} ${u}.`; })()}</p>`:''}</div>`;
-      body+=`<ul class="card foodlog">${tr.en.slice(-7).reverse().map(e=>`<li><span class="minw"><b>${fw(Math.round(cv(e.lb)*10)/10)} ${u}</b><span class="muted small">${new Date(e.t).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})}</span></span></li>`).join('')}</ul>`;
-    } else body+=`<p class="muted small">Log a few weigh-ins to see your trend.</p>`;
+      body+=weeklySection();
+      body+=`<h2 class="sec">Recent weigh-ins</h2><ul class="card foodlog">${tr.en.slice(-7).reverse().map(e=>`<li><span class="minw"><b>${fw(Math.round(cv(e.lb)*10)/10)} ${u}</b><span class="muted small">${new Date(e.t).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})}</span></span></li>`).join('')}</ul>`;
+    } else { body+=`<p class="muted small">Log a few weigh-ins to see your trend.</p>`; body+=weeklySection(); }
   }
   return {hdr:hdr('Fuel',{right:`<button class="iconbtn" data-a="fuelSetup" aria-label="Nutrition settings">${ic('gear')}</button>`}),body:`<section class="gut stack">${seg}${body}<p class="muted small center">General guidance, not medical advice. Talk to a doctor or dietitian about big changes.</p></section>`};
 };
@@ -6430,6 +6496,19 @@ Object.assign(A,{
   fuelRepeat:()=>{ const y=fuel().food[dayKey(Date.now()-DAY)]||[]; const L=dayLog(dayKey(Date.now())); for(const x of y) L.push({...x,id:uid(),t:Date.now()}); Store.saveBody(); toast('Copied yesterday'); render(); },
   fuelCustom:()=>{ const n=($('#cfn')||{}).value||''; const k=num(($('#cfk')||{}).value); const p=num(($('#cfp')||{}).value)||0; if(!n.trim()||!k){ toast('Add a name and calories'); return; }
     const f={id:'my_'+uid(),name:n.trim(),srv:'1 serving',kcal:k,p}; if(($('#cfs')||{}).checked){ fuel().myFoods[f.id]=f; } logFood(f,1); toast(`Logged ${f.name}`); ui.stack.pop(); render(); },
+  weighSave:(d)=>{ const el=$('#weighin_'+d.w); const v=el&&num(el.value); if(!v){ toast('Enter your weight'); return; }
+    const before=weeklyWeighIns(); const prev=before.filter(x=>x.wk<lastWeighDayStart()).pop(); const t=Date.now(); const today=startOfDay(t);
+    st.body.entries=(st.body.entries||[]).filter(e=>startOfDay(e.t)!==today); st.body.entries.push({t,w:v,u:st.settings.unit}); st.settings.bodyW=v; Store.saveSettings(); Store.saveBody();
+    const u=st.settings.unit; const cvt=lb=>u==='kg'?lb*0.4536:lb; const diff= prev? v-cvt(prev.lb) : null;
+    toast(diff==null? `Weigh-in saved: ${fw(v)} ${u}` : `${diff<=0?'▼':'▲'} ${fw(Math.abs(Math.round(diff*10)/10))} ${u} since last week`);
+    const C=weighCoach(); if(C) (ui.coachLog||(ui.coachLog=[])).push({who:'c',html:`Weigh-in logged. ${esc(C.msg)}`});
+    if(st.active) applyCoach(st.active,true); render(); },
+  weighToggle:(d)=>{ const k=d.k; toggleWeigh(k,k.startsWith('f:')?k.slice(2):(st.routines[k.slice(2)]||{}).name||'routine'); },
+  weighDaySet:(d)=>{ st.settings.weighDay=+d.v; Store.saveSettings(); render(); },
+  weighCal:()=>{ const d=new Date(); d.setHours(7,0,0,0); while(d.getDay()!==weighDay()) d.setDate(d.getDate()+1); const p2=n=>String(n).padStart(2,'0');
+    const dt=`${d.getFullYear()}${p2(d.getMonth()+1)}${p2(d.getDate())}T070000`; const day=['SU','MO','TU','WE','TH','FR','SA'][weighDay()];
+    const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Work Harder//EN','BEGIN:VEVENT',`UID:wh-weighin-${Date.now()}@workharder`,`DTSTAMP:${dt}`,`DTSTART:${dt}`,'DURATION:PT5M',`RRULE:FREQ=WEEKLY;BYDAY=${day}`,'SUMMARY:Weekly weigh-in (Work Harder)','DESCRIPTION:Weigh in before breakfast and log it in Work Harder.','BEGIN:VALARM','TRIGGER:PT0M','ACTION:DISPLAY','DESCRIPTION:Weigh-in time','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n');
+    const a=document.createElement('a'); a.href='data:text/calendar;charset=utf-8,'+encodeURIComponent(ics); a.download='weekly-weigh-in.ics'; document.body.appendChild(a); a.click(); a.remove(); toast('Open the file to add it to Calendar'); },
   fuelWeigh:()=>{ const v=num(($('#wtin')||{}).value); if(!v) return; const t=Date.now(); const today=startOfDay(t); st.body.entries=(st.body.entries||[]).filter(e=>startOfDay(e.t)!==today); st.body.entries.push({t,w:v,u:st.settings.unit}); st.settings.bodyW=v; Store.saveSettings(); Store.saveBody(); toast('Weight saved'); render(); },
 });
 
@@ -6518,7 +6597,7 @@ setInterval(()=>{ if(document.visibilityState==='visible'&&typeof Social!=='unde
 
 </script>
 <script>
-window.WH_BUILD='202611261219';
+window.WH_BUILD='202611300741';
 if('serviceWorker' in navigator){
   window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{}));
   let reloading=false;
