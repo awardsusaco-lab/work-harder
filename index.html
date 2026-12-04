@@ -694,7 +694,7 @@ input[type="date"],input[type="time"]{background:var(--surface);border:1px solid
 .wc-h{display:flex;justify-content:space-between;align-items:center;gap:8px}.wc-h b{display:flex;align-items:center;gap:6px}
 .weeklist{list-style:none;margin:0;padding:0;display:grid}.weeklist li{display:flex;align-items:center;gap:10px;padding:8px 0}.weeklist li+li{border-top:1px solid var(--line)}.weeklist .minw{flex:1;display:flex;flex-direction:column;min-width:0}
 .wk-d{min-width:58px;text-align:right;font-weight:800;font-size:13px}.wk-d.up{color:var(--good)}.wk-d.down{color:#e8873a}
-.sharewarn{display:grid;gap:6px;border:1px solid rgba(232,135,58,.55);background:rgba(232,135,58,.08)}.sharewarn p{margin:0}.sharewarn b{display:flex;align-items:center;gap:6px}.sharewarn .btn{justify-self:start}
+.sharewarn{display:grid;gap:6px;border:1px solid rgba(232,135,58,.55);background:rgba(232,135,58,.08)}.sharewarn p{margin:0}.sharewarn>b{display:flex;align-items:center;gap:6px}.sharewarn .btn{justify-self:start}
 /* compact top-of-workout cards */
 .cbcard .cboff{align-self:flex-start;padding:0;min-height:30px}
 .checkin{padding-block:10px}
@@ -5178,7 +5178,7 @@ async function importText(name,text){
 }
 /* ---------- Click actions ---------- */
 const A={
-  tab:(d)=>setTab(d.v), back:()=>pop(),
+  tab:(d)=>setTab(d.v||d.tab), back:()=>pop(),
   moreFeed:()=>{ ui.feedN=(ui.feedN||3)+10; render(); },
   settings:()=>push({name:'settings'}),
   startEmpty:()=>startWorkout(null),
@@ -5611,8 +5611,8 @@ const Social={
     if(window.WH_MOCK_FB){ this.api=window.WH_MOCK_FB; }
     else {
       const [app,auth,fs]=await Promise.all([import(`https://www.gstatic.com/firebasejs/${FBV}/firebase-app.js`),import(`https://www.gstatic.com/firebasejs/${FBV}/firebase-auth.js`),import(`https://www.gstatic.com/firebasejs/${FBV}/firebase-firestore.js`)]);
-      const a=app.initializeApp(FB_CONFIG); const au=auth.getAuth(a); const db=fs.initializeFirestore(a,{localCache:fs.persistentLocalCache()});
-      try{ await auth.setPersistence(au,auth.browserLocalPersistence); }catch(e){}
+      const a=app.initializeApp(FB_CONFIG); let au; try{ au=auth.initializeAuth(a,{persistence:[auth.indexedDBLocalPersistence,auth.browserLocalPersistence]}); }catch(e){ au=auth.getAuth(a); try{ await auth.setPersistence(au,auth.browserLocalPersistence); }catch(_){} }
+      const db=fs.initializeFirestore(a,{localCache:fs.persistentLocalCache()});
       const D=(...p)=>fs.doc(db,...p), C=(...p)=>fs.collection(db,...p);
       this.api={
         onAuth:cb=>auth.onAuthStateChanged(au,u=>cb(u?{uid:u.uid,email:u.email}:null)),
@@ -5642,7 +5642,7 @@ const Social={
         delComment:(owner,fid,cid)=>fs.deleteDoc(D('users',owner,'feed',fid,'comments',cid)),
       };
     }
-    this.api.onAuth(async u=>{ this.user=u; this.ready=true; if(u){ await this.loadMe(); await this.syncAll(); this.pendingSync=false; this.loadFriends(); } else { this.profile=null; this.friends=[]; } softRender(true); });
+    this.api.onAuth(async u=>{ this.user=u; this.ready=true; if(u){ try{ if(u.email) localStorage.setItem('wh_lastEmail',u.email); }catch(e){} await this.loadMe(); await this.syncAll(); this.pendingSync=false; this.loadFriends(); } else { this.profile=null; this.friends=[]; } softRender(true); });
   },
   async loadMe(){ try{ this.profile=await this.api.getProfile(this.user.uid); if(!this.profile||!this.profile.code){ await this.ensureCode(); } }catch(e){ this.err=e.message; } },
   async ensureCode(){
@@ -5787,7 +5787,7 @@ TABS.friends=function(){
   else if(!Social.user){
     const m=ui.authMode||'in';
     body+=`<div class="card authcard"><div class="auth-art">${artFor(Social.myStatus())}</div><h3>${m==='up'?'Create your account':'Sign in'}</h3><p class="muted small">Your workouts stay on this phone. Signing in shares only your profile, stage, and a short summary of each workout with friends you add.</p>
-      <input id="aemail" type="email" autocomplete="email" placeholder="Email" inputmode="email">
+      <input id="aemail" type="email" autocomplete="email" placeholder="Email" inputmode="email" value="${esc((()=>{try{return localStorage.getItem('wh_lastEmail')||''}catch(e){return ''}})())}">
       <input id="apass" type="password" autocomplete="${m==='up'?'new-password':'current-password'}" placeholder="Password (6+ characters)">
       ${m==='up'?`<input id="aname" type="text" autocomplete="nickname" placeholder="Name your friends will see">`:''}
       ${Social.err?`<p class="small neg">${esc(Social.err)}</p>`:''}
@@ -5845,7 +5845,7 @@ function postCard(p){
 function homeFeed(ws){
   if(!Social.configured()||!Social.ready||!Social.user){
     const N=ui.feedN||3; let h='';
-    if(Social.configured()&&Social.ready&&!Social.user) h+=`<div class="card nudge"><b>${ic('users','sm')} See your buddies' workouts here</b><p class="muted small">Sign in on the Friends tab to like and comment on friends' workouts.</p><button class="btn sm" data-a="tab" data-tab="friends">Go to Friends</button></div>`;
+    if(Social.configured()&&Social.ready&&!Social.user) h+=`<div class="card nudge"><b>${ic('users','sm')} See your buddies' workouts here</b><p class="muted small">Sign in on the Friends tab to like and comment on friends' workouts.</p><button class="btn sm" data-a="tab" data-v="friends">Go to Friends</button></div>`;
     if(Social.configured()&&!Social.ready) Social.init();
     h+=`<h2 class="sec">${ic('history')} Recent workouts</h2>`+ws.slice(0,N).map(feedCard).join('');
     if(ws.length>N) h+=`<button class="btn ghost wide" data-a="moreFeed">${ic('down','sm')} Show more</button>`;
@@ -5854,7 +5854,7 @@ function homeFeed(ws){
   const N=ui.postN||8; const posts=Social.posts||[];
   let h=`<div class="sec-row"><h2 class="sec">${ic('users')} Friends feed</h2><button class="btn ghost sm" data-a="refreshFriends">${ic('history','sm')} Refresh</button></div>`;
   if(Social.loading&&!posts.length) return h+'<p class="muted pad">Loading…</p>';
-  if(!Social.friends.length) h+=`<div class="card nudge"><b>${ic('plus','sm')} Add a buddy</b><p class="muted small">Trade friend codes on the Friends tab and their workouts show up here.</p><button class="btn sm" data-a="tab" data-tab="friends">Add friends</button></div>`;
+  if(!Social.friends.length) h+=`<div class="card nudge"><b>${ic('plus','sm')} Add a buddy</b><p class="muted small">Trade friend codes on the Friends tab and their workouts show up here.</p><button class="btn sm" data-a="tab" data-v="friends">Add friends</button></div>`;
   h+=posts.slice(0,N).map(postCard).join('');
   if(posts.length>N) h+=`<button class="btn ghost wide" data-a="morePosts">${ic('down','sm')} Show more</button>`;
   if(!posts.length) h+='<p class="muted small">No workouts yet. Finish one and it shows up here for your friends.</p>';
@@ -6184,7 +6184,8 @@ Object.assign(A,{
   authMode:(d)=>{ ui.authMode=d.v; Social.err=''; render(); },
   authGo:async()=>{ const e=$('#aemail').value.trim(), p=$('#apass').value, n=$('#aname')&&$('#aname').value.trim(); Social.err='';
     try{ if(ui.authMode==='up'){ const r=await Social.api.signUp(e,p); const uid=(r&&r.user&&r.user.uid)||(Social.user&&Social.user.uid); if(n&&uid){ await Social.api.setProfile(uid,{name:n}); Social.profile={...(Social.profile||{}),name:n}; } } else await Social.api.signIn(e,p); toast('Signed in'); }
-    catch(err){ Social.err=(err&&err.code||err.message||'Something went wrong').replace('auth/','').replace(/-/g,' '); render(); } },
+    catch(err){ const c=String(err&&err.code||''); const F={'auth/invalid-credential':'Wrong email or password. Tap "Forgot password" below if you need a new one.','auth/wrong-password':'Wrong password. Tap "Forgot password" below if you need a new one.','auth/user-not-found':'No account with that email. Check the spelling, or create an account.','auth/invalid-email':'That email doesn\'t look right.','auth/email-already-in-use':'You already have an account with that email. Tap "Already have an account? Sign in" below.','auth/network-request-failed':'No connection. Check your signal and try again.','auth/too-many-requests':'Too many tries. Wait a few minutes, or reset your password.'};
+      Social.err=F[c]||(c||err.message||'Something went wrong').replace('auth/','').replace(/-/g,' '); render(); } },
   authReset:async()=>{ const e=$('#aemail').value.trim(); if(!e){ toast('Type your email first'); return; } try{ await Social.api.reset(e); toast('Reset email sent'); }catch(err){ toast('Could not send reset email'); } },
   signOut:()=>{ confirmSheet('Sign out?','Your workouts stay on this phone. You can sign back in anytime.','Sign out',async()=>{ await Social.api.signOut(); },false); },
   shareCode:async()=>{ const c=Social.profile&&Social.profile.code; const txt=`Add me on Work Harder! My friend code is ${c}. Get the app: https://awardsusaco-lab.github.io/work-harder/`; try{ if(navigator.share) await navigator.share({text:txt}); else { await navigator.clipboard.writeText(txt); toast('Copied'); } }catch(e){} },
@@ -6377,7 +6378,7 @@ function shareWarn(where){
   if(!Social.configured()) return '';
   const ws=workoutsSorted().filter(w=>!w.imported);
   if(Social.ready&&!Social.user){ if(!ws.length&&where!=='done') return '';
-    return `<div class="card sharewarn"><b>${ic('users','sm')} Not signed in on this phone</b><p class="small">${ws.length?`Your ${ws.length} workout${ws.length>1?'s are':' is'} saved here but <b>not shared with friends</b>.`:'Workouts you log here won\'t be shared with friends.'} Sign in with the same email you used before, and they all upload automatically.</p><button class="btn primary sm" data-a="tab" data-tab="friends">Sign in</button></div>`; }
+    return `<div class="card sharewarn"><b>${ic('users','sm')} Not signed in on this phone</b><p class="small">${ws.length?`Your ${ws.length} workout${ws.length>1?'s are':' is'} saved here but <b>not shared with friends</b>.`:'Workouts you log here won\'t be shared with friends.'} Sign in with the same email you used before, and they all upload automatically.</p><button class="btn primary sm" data-a="tab" data-v="friends">Sign in</button></div>`; }
   if(Social.initErr&&!Social.user) return `<div class="card sharewarn"><b>${ic('x','sm')} Can't reach the Friends server</b><p class="small">${esc(Social.initErr.slice(0,120))}. Your workouts are safe on this phone and will share once it connects.</p></div>`;
   if(Social.user&&Social.err&&where!=='home') return `<div class="card sharewarn"><b>${ic('x','sm')} Sharing failed</b><p class="small">${esc(Social.err.slice(0,140))}</p><button class="btn sm" data-a="refreshFriends">Try again</button></div>`;
   return '';
@@ -6609,7 +6610,7 @@ setInterval(()=>{ if(document.visibilityState==='visible'&&typeof Social!=='unde
 
 </script>
 <script>
-window.WH_BUILD='202612040948';
+window.WH_BUILD='202612041107';
 if('serviceWorker' in navigator){
   window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{}));
   let reloading=false;
