@@ -695,6 +695,10 @@ input[type="date"],input[type="time"]{background:var(--surface);border:1px solid
 .weeklist{list-style:none;margin:0;padding:0;display:grid}.weeklist li{display:flex;align-items:center;gap:10px;padding:8px 0}.weeklist li+li{border-top:1px solid var(--line)}.weeklist .minw{flex:1;display:flex;flex-direction:column;min-width:0}
 .wk-d{min-width:58px;text-align:right;font-weight:800;font-size:13px}.wk-d.up{color:var(--good)}.wk-d.down{color:#e8873a}
 .sharewarn{display:grid;gap:6px;border:1px solid rgba(232,135,58,.55);background:rgba(232,135,58,.08)}.sharewarn p{margin:0}.sharewarn>b{display:flex;align-items:center;gap:6px}.sharewarn .btn{justify-self:start}
+.post-open{all:unset;display:flex;flex-direction:column;gap:6px;cursor:pointer;-webkit-tap-highlight-color:transparent;border-radius:10px}.post-open:active{opacity:.7}.post-lifts{margin:0;color:var(--muted)}.post-more{font-weight:600;color:var(--accent)}
+.post-h[role=button]{cursor:pointer}.frow[role=button]{cursor:pointer}.frow[role=button]:active{opacity:.7}
+.shex-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}.fsets{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:4px}.fsets li{display:flex;gap:10px;align-items:center;font-variant-numeric:tabular-nums}.fsets .sn{width:22px;height:22px;border-radius:6px;background:var(--surface2);display:inline-grid;place-items:center;font-size:12px;font-weight:700;color:var(--muted)}
+.fstats.fstats-row{flex-direction:row;flex-wrap:wrap;gap:6px 16px}
 /* compact top-of-workout cards */
 .cbcard .cboff{align-self:flex-start;padding:0;min-height:30px}
 .checkin{padding-block:10px}
@@ -5662,12 +5666,12 @@ const Social={
     const clean=o=>JSON.parse(JSON.stringify(o,(k,v)=> typeof v==='number'&&!isFinite(v)? 0 : v));
     const tmo=(p,ms)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error('timed out (no connection?)')),ms))]);
     let me={}; try{ me=this.myStatus(); }catch(e){ errs.push('status: '+(e.message||e)); }
-    const all=workoutsSorted(); const full=!st.settings.feedBackfill2; const ws= full? all.filter(w=>!w.imported).slice(0,60) : all.slice(0,10);
+    const all=workoutsSorted(); const full=!st.settings.feedBackfill3; const ws= full? all.filter(w=>!w.imported).slice(0,60) : all.slice(0,10);
     const diag={ver:String(window.WH_BUILD||''),at:Date.now(),workouts:all.length,inApp:all.filter(w=>!w.imported).length,app:!!(navigator.standalone||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)),ua:navigator.userAgent.slice(0,140),lastErr:(window.WH_ERRS||[]).slice(-2).join(' | ').slice(0,300)};
     try{ await tmo(this.api.setProfile(uid,clean({...me,name:(this.profile&&this.profile.name)||'',updatedAt:Date.now(),diag})),20000); this.profile={...(this.profile||{}),...me}; }catch(e){ errs.push('profile: '+(e.code||e.message||e)); }
     let ok=0; for(const w of ws){ try{ await tmo(this.api.putFeed(uid,w.id,clean(this.feedItem(w))),20000); ok++; }catch(e){ errs.push(`workout "${w.name||''}": `+(e.code||e.message||e)); if(errs.length>=4) break; } }
     this.sharedCount=ok; this.sharedOf=ws.length;
-    if(full&&ok===ws.length){ st.settings.feedBackfill2=Date.now(); Store.saveSettings(); }
+    if(full&&ok===ws.length){ st.settings.feedBackfill3=Date.now(); Store.saveSettings(); }
     this.err=errs[0]||''; this.errs=errs; if(!errs.length||ok) this.syncedAt=Date.now();
     if(errs.length){ console.warn('sync',errs); try{ await tmo(this.api.setProfile(uid,clean({diag:{...diag,syncErr:errs.slice(0,3).join(' | ').slice(0,400)}})),10000); }catch(e){} }
   },
@@ -5678,7 +5682,14 @@ const Social={
   },
   feedItem(w){
     const before=trophyPoints(w.start-1).pts, after=trophyPoints(w.start).pts;
-    return {name:w.name||'Workout',start:w.start,min:Math.round(((w.end||w.start)-w.start)/60000),lb:Math.round(workoutVolumeLb(w)),ex:(w.exercises||[]).length,pts:Math.max(0,after-before),stage:trophyStage(after)};
+    return {name:w.name||'Workout',start:w.start,min:Math.round(((w.end||w.start)-w.start)/60000),lb:Math.round(workoutVolumeLb(w)),ex:(w.exercises||[]).length,pts:Math.max(0,after-before),stage:trophyStage(after),lifts:this.liftsOf(w)};
+  },
+  /* What each exercise was: name + the sets actually done, weights stored in lb so friends see them in their own unit */
+  liftsOf(w){
+    const u=w.unit||st.settings.unit; const r1=x=>Math.round(x*10)/10;
+    return (w.exercises||[]).slice(0,20).map(e=>{ const X=getEx(e.exId); const all=e.sets||[]; const anyDone=all.some(z=>z.done);
+      const sets=all.filter(z=>(anyDone?z.done:true)&&(z.w!==''&&z.w!=null||z.r!==''&&z.r!=null||z.t||z.d)).slice(0,15).map(z=>{ const o={}; if(z.type&&z.type!=='n') o.k=z.type; if(z.w!==''&&z.w!=null&&num(z.w)) o.w=r1(toLb(num(z.w),u)); if(z.r!==''&&z.r!=null) o.r=num(z.r)||0; if(z.t) o.t=num(z.t)||0; if(z.d) o.d=num(z.d)||0; return o; });
+      return {n:X.missing?(e.name||'Exercise'):X.name,id:e.exId||'',sets,du:st.settings.dist||'mi'}; }).filter(l=>l.sets.length);
   },
   sharePayload(kind,id){
     let o,unit;
@@ -5771,12 +5782,12 @@ function artFor(p,opts){
 }
 function worldLabel(p){ if(p.world==='hunt'||!p.world) return (TROPHY[p.kind]||TROPHY.elk).name; if(p.world==='mil') return (BRANCHES[p.kind]||BRANCHES.army).name; return (WORLDS[p.world]||{name:'Work Harder'}).name; }
 function avatar(p,size=''){ return p&&p.photo? `<img class="avatar ${size}" src="${esc(p.photo)}" alt="">` : `<span class="avatar ${size} ph">${esc(((p&&p.name)||'?').trim().slice(0,1).toUpperCase())}</span>`; }
-function feedRow(f){ return `<li class="frow"><div><b>${esc(f.name)}</b><span class="muted small">${esc(fmtWhen(f.start))}</span></div><div class="fstats"><span>${ic('target','xs')} +${f.pts} pts</span><span>${ic('dumbbell','xs')} ${fmtN(convW(f.lb,'lb',st.settings.unit))} ${st.settings.unit}</span><span>${ic('clock','xs')} ${f.min} min</span><span>${ic('list','xs')} ${f.ex} ex</span></div></li>`; }
+function feedRow(f,owner){ return `<li class="frow" ${owner?`data-a="openPost" data-o="${esc(owner)}" data-id="${esc(f.id)}" role="button" tabindex="0"`:''}><div><b>${esc(f.name)}</b><span class="muted small">${esc(fmtWhen(f.start))}</span></div><div class="fstats"><span>${ic('target','xs')} +${f.pts} pts</span><span>${ic('dumbbell','xs')} ${fmtN(convW(f.lb,'lb',st.settings.unit))} ${st.settings.unit}</span><span>${ic('clock','xs')} ${f.min} min</span><span>${ic('list','xs')} ${f.ex} ex</span></div></li>`; }
 function friendCard(f,full){
   return `<article class="card fcard" ${full?'':`data-a="openFriend" data-id="${esc(f.uid)}" tabindex="0"`}>
     <div class="fc-art">${artFor(f)}</div>
     <div class="fc-h">${avatar(f)}<div class="minw"><h3>${esc(f.name||'Friend')}</h3><span class="muted small">${esc(worldLabel(f))} · <b>${esc(f.stageName||'')}</b> · ${fmtN(f.pts||0)} pts</span>${f.motto?`<p class="small motto">“${esc(f.motto)}”</p>`:''}${!full&&(f.shared||[]).length?`<span class="shcount">${ic('share','xs')} ${f.shared.length} shared</span>`:''}</div></div>
-    ${(f.feed||[]).length?`<ul class="flist">${(full?f.feed:f.feed.slice(0,2)).map(feedRow).join('')}</ul>`:'<p class="muted small pad">No workouts shared yet.</p>'}
+    ${(f.feed||[]).length?`<ul class="flist">${(full?f.feed:f.feed.slice(0,2)).map(x=>feedRow(x,full?f.uid:'')).join('')}</ul>`:'<p class="muted small pad">No workouts shared yet.</p>'}
   </article>`;
 }
 TABS.friends=function(){
@@ -5831,9 +5842,10 @@ function postCard(p){
   const me=Social.user&&Social.user.uid; const liked=r.likes.includes(me); const open=ui.openPost===k; const u=st.settings.unit;
   const likers=r.likes.slice().sort((a,b)=>(b===me)-(a===me)).map(x=>x===me?'You':(Social.person(x).name||'Friend'));
   return `<article class="card post">
-    <div class="post-h">${avatar(who)}<div class="minw"><b>${esc(p.mine?'You':(who.name||'Friend'))}</b><span class="muted small">${esc(fmtWhen(p.start))} · ${esc(who.stageName||'')}</span></div><span class="post-pts">+${p.pts||0} pts</span></div>
-    <h3 class="post-t">${esc(p.name||'Workout')}</h3>
+    <div class="post-h" ${p.mine?'':`data-a="openFriend" data-id="${esc(p.owner)}" role="button" tabindex="0"`}>${avatar(who)}<div class="minw"><b>${esc(p.mine?'You':(who.name||'Friend'))}</b><span class="muted small">${esc(fmtWhen(p.start))} · ${esc(who.stageName||'')}</span></div><span class="post-pts">+${p.pts||0} pts</span></div>
+    <button class="post-open" data-a="openPost" data-o="${esc(p.owner)}" data-id="${esc(p.id)}"><h3 class="post-t">${esc(p.name||'Workout')}</h3>
     <div class="fstats"><span>${ic('dumbbell','xs')} ${fmtN(convW(p.lb||0,'lb',u))} ${u}</span><span>${ic('clock','xs')} ${p.min||0} min</span><span>${ic('list','xs')} ${p.ex||0} exercises</span></div>
+    ${(p.lifts||[]).length?`<p class="post-lifts small">${esc(p.lifts.slice(0,3).map(l=>l.n).join(' · '))}${p.lifts.length>3?` +${p.lifts.length-3} more`:''}</p>`:''}<span class="post-more small acc">See lifts ›</span></button>
     <div class="post-a"><button class="pbtn ${liked?'on':''}" data-a="likePost" data-o="${esc(p.owner)}" data-id="${esc(p.id)}" aria-pressed="${liked}" aria-label="Like">${ic('heart','sm')} <span>${r.likes.length||''}</span></button>
       <button class="pbtn" data-a="togglePost" data-k="${esc(k)}" aria-expanded="${open}" aria-label="Comments">${ic('chat','sm')} <span>${r.comments.length||''}</span></button>
       ${likers.length?`<span class="muted small likers">${esc(likers.slice(0,2).join(', '))}${likers.length>2?` +${likers.length-2}`:''} liked this</span>`:''}</div>
@@ -6158,9 +6170,32 @@ PAGES.shared=function(p){
     ${(d.exercises||[]).map(e=>`<div class="card shex"><b class="acc">${esc(sharedExName(it,e.exId))}</b>${e.note?`<p class="cue small">${esc(e.note)}</p>`:''}<ol class="shsets">${(e.sets||[]).map(s=>`<li>${esc(fmtSet(s))}</li>`).join('')}</ol></div>`).join('')}
   </section>`};
 };
+function liftSetTxt(z,du){ const u=st.settings.unit; const b=[]; if(z.w) b.push(fmtN(convW(z.w,'lb',u),u==='kg'?1:0)+' '+u); if(z.r) b.push(z.r+(z.w?'':' reps')); if(z.t) b.push(fmtTime(z.t)); if(z.d) b.push(z.d+' '+(du||'mi')); return b.join(z.w&&z.r?' × ':' · ')||'–'; }
+function findPost(owner,id){
+  const fr=Social.friends.find(f=>f.uid===owner); const pool=[...(Social.posts||[]),...((fr&&fr.feed)||[]).map(x=>({...x,owner})),...(Social.myFeed||[]).map(x=>({...x,owner,mine:true}))];
+  return pool.find(x=>x.owner===owner&&x.id===id)||(owner===(Social.user&&Social.user.uid)?(()=>{ const w=st.workouts&&st.workouts[id]; return w?{...Social.feedItem(w),id,owner,mine:true}:null; })():null);
+}
+/* Best set per exercise across everything a friend has shared (heaviest estimated 1-rep max) */
+function bestLiftsCard(f){
+  const best={}; for(const w of f.feed||[]) for(const l of w.lifts||[]) for(const z of l.sets||[]){ if(!z.w||!z.r||z.k==='w') continue; const v=e1rm(z.w,z.r); const k=l.n; if(!best[k]||v>best[k].v) best[k]={v,z,n:l.n,at:w.start,du:l.du}; }
+  const rows=Object.values(best).sort((a,b)=>b.v-a.v).slice(0,8); const u=st.settings.unit;
+  if(!rows.length) return (f.feed||[]).length?`<div class="card pad"><b>${ic('dumbbell','sm')} Lifts</b><p class="muted small">${esc(f.name||'Your friend')}'s lift details show up after they update the app and open it once.</p></div>`:'';
+  return `<div class="card"><div class="card-h"><h3>${ic('trophy','sm')} Best lifts</h3><span class="muted small">Top set · est. 1-rep max</span></div><ul class="prlist">${rows.map(r=>`<li><span>${esc(r.n)}<span class="muted small"> · ${esc(liftSetTxt(r.z,r.du))}</span></span><b>${fmtN(convW(r.v,'lb',u))} ${u}</b></li>`).join('')}</ul></div>`;
+}
+PAGES.fpost=function(p){
+  const it=findPost(p.o,p.id); if(!it) return PAGES.missing(); const who=Social.person(p.o); const u=st.settings.unit; const lifts=it.lifts||[];
+  const nm=it.mine?'You':(who.name||'Friend');
+  return {hdr:hdr(it.name||'Workout',{left:backBtn}),body:`<section class="gut stack">
+    <div class="post-h" ${it.mine?'':`data-a="openFriend" data-id="${esc(p.o)}" role="button" tabindex="0"`}>${avatar(who)}<div class="minw"><b>${esc(nm)}</b><span class="muted small">${esc(fmtWhen(it.start))}${who.stageName?` · ${esc(who.stageName)}`:''}</span></div><span class="post-pts">+${it.pts||0} pts</span></div>
+    <div class="fstats fstats-row card pad"><span>${ic('dumbbell','xs')} ${fmtN(convW(it.lb||0,'lb',u))} ${u}</span><span>${ic('clock','xs')} ${it.min||0} min</span><span>${ic('list','xs')} ${it.ex||0} exercises</span></div>
+    ${lifts.length? lifts.map(l=>{ const ws=l.sets.filter(z=>z.w&&z.r&&z.k!=='w'); const top=ws.sort((a,b)=>e1rm(b.w,b.r)-e1rm(a.w,a.r))[0];
+      let n=0; return `<div class="card shex"><div class="shex-h"><b class="acc">${esc(l.n)}</b>${top?`<span class="muted small">Top ${esc(liftSetTxt(top,l.du))}</span>`:''}</div><ol class="shsets fsets">${l.sets.map(z=>`<li><span class="sn">${z.k==='w'?'W':z.k==='d'?'D':z.k==='f'?'F':++n}</span>${esc(liftSetTxt(z,l.du))}</li>`).join('')}</ol></div>`; }).join('')
+    :`<div class="card pad"><p class="muted small">${esc(it.mine?'Lift details upload the next time the app syncs.':`${who.name||'Your friend'} logged this before lift details were shared. Their new workouts will show every lift, and older ones fill in after they update the app and open it once.`)}</p></div>`}
+  </section>`};
+};
 PAGES.friend=function(p){
   const f=Social.friends.find(x=>x.uid===p.id); if(!f) return PAGES.missing();
-  return {hdr:hdr(f.name||'Friend',{left:backBtn,right:`<button class="iconbtn" data-a="friendMenu" data-id="${esc(f.uid)}" aria-label="Options">${ic('more')}</button>`}),body:`<section class="gut stack">${friendCard(f,true)}
+  return {hdr:hdr(f.name||'Friend',{left:backBtn,right:`<button class="iconbtn" data-a="friendMenu" data-id="${esc(f.uid)}" aria-label="Options">${ic('more')}</button>`}),body:`<section class="gut stack">${bestLiftsCard(f)}${friendCard(f,true)}
     <h2 class="sec">${ic('share')} Shared <span class="muted small">${(f.shared||[]).length}</span></h2>
     ${(f.shared||[]).length?`<ul class="shlist card">${f.shared.map(it=>sharedRow(it,f.uid)).join('')}</ul>`:`<p class="muted small">${esc(f.name||'They')} hasn't shared anything yet.</p>`}</section>`};
 };
@@ -6171,7 +6206,7 @@ PAGES.profileEdit=function(){
     <div class="field"><label for="pname">Name</label><input id="pname" maxlength="40" value="${esc(me.name||'')}"></div>
     <div class="field"><label for="pmotto">Motto or bio</label><input id="pmotto" maxlength="90" value="${esc(me.motto||'')}" placeholder="Pack it out. Every rep counts."></div>
     <div class="field"><label for="phome">Hometown (optional)</label><input id="phome" maxlength="40" value="${esc(me.home||'')}" placeholder="City or state"></div>
-    <p class="muted small">Friends see your name, photo, motto, hometown, your world and stage, points, and for each workout: points earned, weight lifted, time, and number of exercises.</p>
+    <p class="muted small">Friends see your name, photo, motto, hometown, your world and stage, points, and for each workout: points earned, weight lifted, time, and the exercises, weights and reps you did.</p>
   </section>`};
 };
 async function resizePhoto(file){
@@ -6194,7 +6229,8 @@ Object.assign(A,{
     try{ const uid=await Social.api.lookupCode(c); if(!uid){ Social.err='No one has that code. Double-check it.'; render(); return; } await Social.api.link(Social.user.uid,uid); toast('Friend added'); await Social.loadFriends(); }
     catch(e){ Social.err=e.message; render(); } },
   refreshFriends:async()=>{ await Social.syncAll(); await Social.loadFriends(); toast(Social.err?'Could not share: '+Social.err.slice(0,60):'Up to date'); render(); },
-  openFriend:(d)=>push({name:'friend',id:d.id}),
+  openFriend:(d)=>{ if(Social.friends.some(f=>f.uid===d.id)) push({name:'friend',id:d.id}); },
+  openPost:(d)=>push({name:'fpost',o:d.o,id:d.id}),
   likePost:(d)=>Social.toggleLike(d.o,d.id),
   togglePost:(d)=>{ ui.openPost= ui.openPost===d.k? null : d.k; render(); if(ui.openPost){ const el=document.getElementById('cmt_'+d.k.split('/')[1]); if(el) el.focus({preventScroll:true}); } },
   sendCmt:async(d)=>{ const el=document.getElementById('cmt_'+d.id); if(!el||!el.value.trim()) return; const t=el.value; el.value=''; await Social.comment(d.o,d.id,t); },
@@ -6610,7 +6646,7 @@ setInterval(()=>{ if(document.visibilityState==='visible'&&typeof Social!=='unde
 
 </script>
 <script>
-window.WH_BUILD='202612041107';
+window.WH_BUILD='202612041113';
 if('serviceWorker' in navigator){
   window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{}));
   let reloading=false;
