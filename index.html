@@ -694,6 +694,7 @@ input[type="date"],input[type="time"]{background:var(--surface);border:1px solid
 .wc-h{display:flex;justify-content:space-between;align-items:center;gap:8px}.wc-h b{display:flex;align-items:center;gap:6px}
 .weeklist{list-style:none;margin:0;padding:0;display:grid}.weeklist li{display:flex;align-items:center;gap:10px;padding:8px 0}.weeklist li+li{border-top:1px solid var(--line)}.weeklist .minw{flex:1;display:flex;flex-direction:column;min-width:0}
 .wk-d{min-width:58px;text-align:right;font-weight:800;font-size:13px}.wk-d.up{color:var(--good)}.wk-d.down{color:#e8873a}
+.sharewarn{display:grid;gap:6px;border:1px solid rgba(232,135,58,.55);background:rgba(232,135,58,.08)}.sharewarn p{margin:0}.sharewarn b{display:flex;align-items:center;gap:6px}.sharewarn .btn{justify-self:start}
 /* compact top-of-workout cards */
 .cbcard .cboff{align-self:flex-start;padding:0;min-height:30px}
 .checkin{padding-block:10px}
@@ -4139,7 +4140,7 @@ home(){
   const days=[0,1,2,3,4,5,6].map(i=>{ const d=wk+i*DAY; const has=thisWeek.some(w=>startOfDay(w.start)===d); const today=startOfDay(Date.now())===d; return `<span class="wkday ${has?'on':''} ${today?'today':''}"><b>${'MTWTFSS'[i]}</b></span>`; }).join('');
   const goal=st.settings.goal||4, streak=weekStreak();
   const nx=upNext();
-  let body=`<section class="gut stack">${weighCard('home')}${heroCard(nx)}
+  let body=`<section class="gut stack">${shareWarn('home')}${weighCard('home')}${heroCard(nx)}
    <div class="weekcard">
      <div class="wk-top"><div><div class="eyebrow">This week</div><div class="wk-count"><span class="num">${thisWeek.length}</span><span class="of">/ ${goal} workouts</span></div></div>
      <div class="streak ${streak?'hot':''}">${ic('flame')}<div><b class="num">${streak}</b><span>week streak</span></div></div></div>
@@ -4314,6 +4315,7 @@ done(p){
         <div class="pts-bar" role="progressbar" aria-valuemin="${lo}" aria-valuemax="${hi||lo}" aria-valuenow="${Aft.pts}"><i style="width:${pct.toFixed(1)}%"></i></div>
         <div class="pts-foot"><span><b>${Aft.pts}</b> pts · ${esc(T.stages[stg])}</span><span>${hi?`<b>${hi-Aft.pts}</b> to ${esc(T.stages[stg+1])}`:'Top stage reached!'}</span></div></div>`; })()}
     ${(()=>{ const a=badgeState(w.start-1), b=badgeState(w.start); const nw=b.filter((x,i)=>x.got&&!a[i].got); return nw.length?`<div class="card newbadges"><h3>${ic('shield','sm')} New badge${nw.length>1?'s':''} earned</h3><div class="patches">${nw.map(x=>patch(x)).join('')}</div></div>`:''; })()}
+    ${shareWarn('done')}${Social.user?`<p class="muted small center">${ic('users','xs')} Shared with your friends</p>`:''}
     <div class="eyebrow center">Workout #${nth} complete</div>
     <h2 class="center bigname">${esc(w.name)}</h2>
     <div class="liftbig"><span class="num">${fmtN(convW(vol,'lb',u))}</span><span class="unit">${u} lifted</span></div>
@@ -6370,6 +6372,16 @@ function weighCoach(){
   } else msg=`${rate<=0?'Down':'Up'} ${Math.abs(rate).toFixed(1)} lb/week.`;
   return {rate,pct,status,msg,kcal,fin,hold,weeks:Math.round(weeks)};
 }
+/* Loud, honest sharing status: never let a phone silently keep workouts to itself */
+function shareWarn(where){
+  if(!Social.configured()) return '';
+  const ws=workoutsSorted().filter(w=>!w.imported);
+  if(Social.ready&&!Social.user){ if(!ws.length&&where!=='done') return '';
+    return `<div class="card sharewarn"><b>${ic('users','sm')} Not signed in on this phone</b><p class="small">${ws.length?`Your ${ws.length} workout${ws.length>1?'s are':' is'} saved here but <b>not shared with friends</b>.`:'Workouts you log here won\'t be shared with friends.'} Sign in with the same email you used before, and they all upload automatically.</p><button class="btn primary sm" data-a="tab" data-tab="friends">Sign in</button></div>`; }
+  if(Social.initErr&&!Social.user) return `<div class="card sharewarn"><b>${ic('x','sm')} Can't reach the Friends server</b><p class="small">${esc(Social.initErr.slice(0,120))}. Your workouts are safe on this phone and will share once it connects.</p></div>`;
+  if(Social.user&&Social.err&&where!=='home') return `<div class="card sharewarn"><b>${ic('x','sm')} Sharing failed</b><p class="small">${esc(Social.err.slice(0,140))}</p><button class="btn sm" data-a="refreshFriends">Try again</button></div>`;
+  return '';
+}
 function weighCard(where){
   if(!weighDue()){ const C=weighCoach(); if(where==='home'&&C&&C.status!=='onpace'&&startOfDay(Date.now())-lastWeighDayStart()<3*DAY) return `<div class="card weighcard"><b>${ic('spark','sm')} Coach saw your weigh-in</b><p class="small">${esc(C.msg)}</p></div>`; return ''; } const u=st.settings.unit; const cv=lb=>u==='kg'?lb*0.4536:lb; const W=weeklyWeighIns(); const last=W[W.length-1]; const today=new Date().getDay()===weighDay();
   return `<div class="card weighcard"><div class="wc-h"><b>${ic('history','sm')} ${today?`It's ${WDAYS[weighDay()]}day: weigh-in time`:`Weekly weigh-in (missed ${WDAYS[weighDay()]})`}</b>${weighStreak()?`<span class="bpill acc">${weighStreak()} wk streak</span>`:''}</div>
@@ -6597,7 +6609,7 @@ setInterval(()=>{ if(document.visibilityState==='visible'&&typeof Social!=='unde
 
 </script>
 <script>
-window.WH_BUILD='202611300741';
+window.WH_BUILD='202612040948';
 if('serviceWorker' in navigator){
   window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{}));
   let reloading=false;
